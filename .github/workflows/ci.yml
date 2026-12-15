@@ -1,0 +1,31 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e .[dev]
+      - run: pytest -q
+  benchmark-gate:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: python -m modelbench run --out results/ci.json --report results/CI_REPORT.md
+      - name: Block merge on accuracy regression vs committed baseline
+        run: python -m modelbench gate --current results/ci.json --baseline results/baseline.json --max-latency-ratio 10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-report
+          path: results/
