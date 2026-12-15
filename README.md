@@ -1,65 +1,114 @@
 # AI Model Evaluation & Benchmarking Platform
 
 [![CI](https://github.com/Blessed4rea1/ai-model-benchmark/actions/workflows/ci.yml/badge.svg)](https://github.com/Blessed4rea1/ai-model-benchmark/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3%2B-orange) ![License](https://img.shields.io/badge/license-MIT-green)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![ONNX](https://img.shields.io/badge/ONNX%20Runtime-fp32%20%7C%20int8-005CED) ![LLM](https://img.shields.io/badge/LLM-OpenAI--compatible%20%7C%20Ollama-purple) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-brightgreen) ![License](https://img.shields.io/badge/license-MIT-green)
 
-Evaluates models the way production ML teams do. It measures more than accuracy: also
-**calibration, tail latency, throughput, memory, model size and robustness to data shift**.
-It ranks models on a composite leaderboard and runs a **regression gate in CI**, so a model
-that gets worse cannot be merged.
+Evaluates models the way production ML teams do. It measures quality **with uncertainty**,
+calibration, tail latency, memory, size and robustness to data shift. It tests whether accuracy
+gaps are **statistically real**, measures **deployment formats** (ONNX Runtime, int8), and
+evaluates **LLMs** over any OpenAI-compatible endpoint. CI runs real open models in CI on every push.
 
-## What it measures
-| Dimension | Metrics |
+## 1. Are the gaps real? (paired significance testing)
+Every record keeps per-example correctness, so models are compared on the **same** test
+examples: an exact **McNemar test**, a **paired-bootstrap CI** on the accuracy difference, and
+**Holm-Bonferroni** correction across all pairs.
+
+| dataset | pairs significant after Holm correction | example |
+|---|---|---|
+| digits (450 test images) | **0 / 10** | Random Forest "beats" MLP by 2.2 pts: raw p = 0.02, Holm p = 0.21, **noise** |
+| breast_cancer (143) | **0 / 10** | every model is within ±1.4 pts |
+| synthetic_hard (750) | **8 / 10** | Random Forest > MLP by 9.3 pts (CI +5.9 to +12.7), **real** |
+
+A leaderboard alone would crown a winner on digits; the statistics say you can't. The **CI
+regression gate** applies the same idea: it fails a PR only when accuracy drops by more than
+the tolerance **and** the new run's 95% CI excludes the baseline, so noise doesn't block merges.
+→ [`results/SIGNIFICANCE.md`](results/SIGNIFICANCE.md)
+
+## 2. Deployment formats: scikit-learn vs ONNX Runtime vs int8
+digits, CPU, 1 thread, batch size 1 ([`results/ONNX.md`](results/ONNX.md)):
+
+| model | format | accuracy | agreement with sklearn | size | p50 latency |
+|---|---|---|---|---|---|
+| Random Forest | sklearn | 0.9867 | 100% | 9.3 MB | 6.93 ms |
+| Random Forest | **ONNX fp32** | 0.9867 | 100% | 5.9 MB | **0.024 ms (≈290×)** |
+| MLP | sklearn | 0.9644 | 100% | 217 KB | 0.34 ms |
+| MLP | ONNX fp32 | 0.9644 | 100% | 28 KB | 0.009 ms |
+| MLP | **ONNX int8** | 0.9644 | 99.6% | **11 KB (2.5× smaller)** | 0.010 ms |
+| Gradient Boosting | ONNX fp32 | 0.9644 | 100% | 548 KB | 0.030 ms (19×) |
+
+- **fp32 export is prediction-identical** across all models, and CI enforces this.
+- **Int8** shrinks the MLP 2.5× without losing accuracy (2 of 450 predictions change). On a model
+  this small it doesn't speed things up, because dynamic quantisation adds overhead that only pays off on larger matrices.
+- Tree and linear models compile to `ai.onnx.ml` operators that have no weights to quantise. The
+  tool reports this as *n/a* with the reason rather than failing.
+
+## 3. LLM evaluation (real models, run in CI)
+`python -m modelbench llm` streams completions from any OpenAI-compatible server (OpenAI, Ollama,
+vLLM, llama.cpp) and measures **time to first token**, end-to-end latency and **decode tokens/s**.
+It scores a 40-task suite (arithmetic, word problems, facts, JSON extraction, string manipulation)
+with deterministic scorers, and reports accuracy with bootstrap CIs plus a McNemar test between models.
+
+CI installs **Ollama** and evaluates two open models on a standard 2-vCPU GitHub runner:
+
+| model | accuracy (95% CI) | TTFT p50 | latency p50 / p95 | decode tok/s |
+|---|---|---|---|---|
+| `qwen2.5:0.5b` | **0.75** (0.62–0.88) | 122 ms | 172 / 370 ms | 56.8 |
+| `smollm2:360m` | 0.53 (0.38–0.68) | 94 ms | 171 / 410 ms | 48.5 |
+
+| model | arithmetic | capitals | extraction | facts | string | word problems |
+|---|---|---|---|---|---|---|
+| `qwen2.5:0.5b` | 0.80 | 0.90 | 1.00 | 1.00 | **0.20** | 0.40 |
+| `smollm2:360m` | 0.50 | 0.80 | 0.60 | 0.80 | **0.00** | 0.20 |
+
+Qwen is better by +0.23 (CI +0.07 to +0.38, Holm p = 0.012). The gap is significant even on 40 items.
+Both models fail on **reversing and counting characters**. This is the expected tokenizer blind spot: models see sub-word tokens, not letters.
+
+## 4. Classic benchmark suite (5 models × 5 datasets)
+| dimension | metrics |
 |---|---|
-| Quality | Accuracy, macro-F1 |
-| Reliability | Expected Calibration Error (ECE); accuracy under 0.1σ / 0.3σ / 0.5σ Gaussian covariate shift |
-| Speed | p50 / p95 / p99 latency at batch size 1, throughput at batch size 32 |
-| Cost | Peak train and inference memory (tracemalloc), serialised model size, training time |
+| quality | accuracy **with 95% bootstrap CI**, macro-F1 |
+| reliability | Expected Calibration Error; accuracy under 0.1/0.3/0.5σ Gaussian covariate shift |
+| speed | p50 / p95 / p99 latency (bs=1), throughput (bs=32) |
+| cost | peak train and inference memory (tracemalloc), model size, training time |
 
-## Architecture
-```
-adapters.py   SklearnModel · HTTPModel (any JSON API)  ← uniform fit/predict/predict_proba
-metrics.py    quality · ECE · latency percentiles · peak memory · robustness
-runner.py     datasets → evaluate() → run JSON (run_id, env) → leaderboard() → regression_gate()
-serve.py      expose any model as a REST endpoint (benchmarks network-served models too)
-report.py     Markdown leaderboard + per-dataset table
-```
+Composite leaderboard and per-dataset tables: [`results/REPORT.md`](results/REPORT.md).
 
 ## Quick start
 ```bash
-pip install -e .[dev]
-python -m modelbench run                                  # 5 models × 5 datasets
-python -m modelbench run --models logreg mlp --datasets digits
+pip install -e .[dev,onnx]
+python -m modelbench run                                   # 5 models × 5 datasets → results/
+python -m modelbench stats --run results/run.json          # significance tables
+python -m modelbench onnx --dataset digits                 # deployment formats
 python -m modelbench gate --current results/run.json --baseline results/baseline.json
-python -m modelbench.serve --model random_forest --port 8080   # then benchmark it via HTTPModel
+ollama pull qwen2.5:0.5b && python -m modelbench llm --base-url http://localhost:11434/v1 --models qwen2.5:0.5b
+python -m modelbench.serve --model random_forest --port 8080   # benchmark a model behind an HTTP API
 pytest -q
 ```
 
-## Results (5 models × 5 datasets, CPU)
-| Rank | Model | Score | Accuracy | p95 latency | Acc @ 0.3σ noise | Size |
-|---|---|---|---|---|---|---|
-| 1 | MLP | 0.808 | 0.915 | 0.30 ms | 0.877 | 140 KB |
-| 2 | Random Forest | 0.800 | **0.927** | 9.23 ms | **0.886** | 5.2 MB |
-| 3 | Gradient Boosting | 0.650 | 0.915 | 0.63 ms | 0.850 | 523 KB |
-| 4 | Logistic Regression | 0.491 | 0.898 | **0.23 ms** | 0.858 | **3 KB** |
-| 5 | k-NN | 0.210 | 0.879 | 1.06 ms | 0.855 | 273 KB |
+## CI
+| job | proves |
+|---|---|
+| `test` | ruff, 34 tests, coverage gate ≥ 85% (~97%), Python 3.10 + 3.12 |
+| `benchmark-gate` | full suite + **statistical** regression gate against the committed baseline |
+| `onnx` | export + ONNX Runtime + int8; fp32 must agree 100% with scikit-learn |
+| `llm` | installs Ollama, evaluates two real open models, publishes the report |
 
-**Insight:** Random Forest is the most accurate and the most robust, but its p95 latency is about
-30× the MLP's and the model is about 37× larger. Once latency counts, the MLP wins.
-Full report: [`results/REPORT.md`](results/REPORT.md).
-
-## MLOps workflow
-1. `results/baseline.json` is committed as the reference run.
-2. Every push re-runs the suite in GitHub Actions.
-3. `modelbench gate` fails the build if any model/dataset loses more than 2 accuracy points
-   (or latency regresses past a configurable ratio).
-4. The report is uploaded as a build artifact.
+## Architecture
+```
+adapters.py      SklearnModel · HTTPModel  (uniform fit / predict / predict_proba)
+metrics.py       quality · ECE · latency percentiles · peak memory · robustness
+stats.py         bootstrap CI · exact McNemar · paired bootstrap · Holm · repeated splits
+runner.py        datasets → evaluate → run JSON (per-example outcomes) → leaderboard / significance / gate
+onnx_backend.py  skl2onnx export · ONNX Runtime adapter · dynamic int8 quantisation · format comparison
+llm_eval.py      streaming OpenAI-compatible client (TTFT, tok/s) · 40-task suite · scorers · comparisons
+serve.py         expose any model as a JSON prediction API
+```
 
 ## Roadmap
-- [ ] PyTorch / ONNX Runtime adapters and quantised-model comparison
-- [ ] LLM evaluation (exact-match, latency per token) via OpenAI-compatible endpoints
+- [ ] PyTorch / Hugging Face adapters and static (calibrated) quantisation
+- [ ] LLM-as-judge scoring for open-ended tasks, with agreement against human labels
 - [ ] MLflow tracking integration
-- [ ] Streamlit dashboard
+- [ ] GPU runner benchmarks (CUDA / TensorRT execution providers)
 
 ## License
 MIT © Anfal Mohamoud
