@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import pickle
 import urllib.request
-from typing import Dict, Optional
 
 import numpy as np
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
@@ -19,16 +18,16 @@ from sklearn.preprocessing import StandardScaler
 class ModelAdapter:
     name: str = "model"
 
-    def fit(self, X, y) -> "ModelAdapter":
+    def fit(self, X, y) -> ModelAdapter:
         return self
 
     def predict(self, X) -> np.ndarray:
         raise NotImplementedError
 
-    def predict_proba(self, X) -> Optional[np.ndarray]:
+    def predict_proba(self, X) -> np.ndarray | None:
         return None
 
-    def size_bytes(self) -> Optional[int]:
+    def size_bytes(self) -> int | None:
         return None
 
 
@@ -72,8 +71,9 @@ class HTTPModel(ModelAdapter):
         return None if p is None else np.asarray(p)
 
 
-def default_zoo(seed: int = 0) -> Dict[str, ModelAdapter]:
-    scaled = lambda est: make_pipeline(StandardScaler(), est)
+def default_zoo(seed: int = 0) -> dict[str, ModelAdapter]:
+    def scaled(est):
+        return make_pipeline(StandardScaler(), est)
     return {
         "logreg": SklearnModel("logreg", scaled(LogisticRegression(max_iter=2000))),
         "knn": SklearnModel("knn", scaled(KNeighborsClassifier(5))),

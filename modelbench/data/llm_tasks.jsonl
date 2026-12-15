@@ -1,0 +1,40 @@
+{"id": "arithmetic-01", "category": "arithmetic", "prompt": "What is 17 + 25?", "answer": "42", "scorer": "numeric"}
+{"id": "arithmetic-02", "category": "arithmetic", "prompt": "What is 144 / 12?", "answer": "12", "scorer": "numeric"}
+{"id": "arithmetic-03", "category": "arithmetic", "prompt": "What is 23 * 19?", "answer": "437", "scorer": "numeric"}
+{"id": "arithmetic-04", "category": "arithmetic", "prompt": "What is 1000 - 387?", "answer": "613", "scorer": "numeric"}
+{"id": "arithmetic-05", "category": "arithmetic", "prompt": "What is 56 + 78?", "answer": "134", "scorer": "numeric"}
+{"id": "arithmetic-06", "category": "arithmetic", "prompt": "What is 9 * 13?", "answer": "117", "scorer": "numeric"}
+{"id": "arithmetic-07", "category": "arithmetic", "prompt": "What is 625 / 25?", "answer": "25", "scorer": "numeric"}
+{"id": "arithmetic-08", "category": "arithmetic", "prompt": "What is 301 - 199?", "answer": "102", "scorer": "numeric"}
+{"id": "arithmetic-09", "category": "arithmetic", "prompt": "What is 48 * 7?", "answer": "336", "scorer": "numeric"}
+{"id": "arithmetic-10", "category": "arithmetic", "prompt": "What is 1234 + 4321?", "answer": "5555", "scorer": "numeric"}
+{"id": "word_problem-01", "category": "word_problem", "prompt": "What is 15% of 200?", "answer": "30", "scorer": "numeric"}
+{"id": "word_problem-02", "category": "word_problem", "prompt": "A train travels 60 km per hour for 3 hours. How many km does it travel?", "answer": "180", "scorer": "numeric"}
+{"id": "word_problem-03", "category": "word_problem", "prompt": "If a shirt costs 40 and is discounted by 25%, what is the new price?", "answer": "30", "scorer": "numeric"}
+{"id": "word_problem-04", "category": "word_problem", "prompt": "What is 2 to the power of 10?", "answer": "1024", "scorer": "numeric"}
+{"id": "word_problem-05", "category": "word_problem", "prompt": "How many minutes are in 3.5 hours?", "answer": "210", "scorer": "numeric"}
+{"id": "capitals-01", "category": "capitals", "prompt": "What is the capital of France? Answer with the city name only.", "answer": "Paris", "scorer": "contains"}
+{"id": "capitals-02", "category": "capitals", "prompt": "What is the capital of Japan? Answer with the city name only.", "answer": "Tokyo", "scorer": "contains"}
+{"id": "capitals-03", "category": "capitals", "prompt": "What is the capital of Canada? Answer with the city name only.", "answer": "Ottawa", "scorer": "contains"}
+{"id": "capitals-04", "category": "capitals", "prompt": "What is the capital of Australia? Answer with the city name only.", "answer": "Canberra", "scorer": "contains"}
+{"id": "capitals-05", "category": "capitals", "prompt": "What is the capital of Egypt? Answer with the city name only.", "answer": "Cairo", "scorer": "contains"}
+{"id": "capitals-06", "category": "capitals", "prompt": "What is the capital of Italy? Answer with the city name only.", "answer": "Rome", "scorer": "contains"}
+{"id": "capitals-07", "category": "capitals", "prompt": "What is the capital of Kenya? Answer with the city name only.", "answer": "Nairobi", "scorer": "contains"}
+{"id": "capitals-08", "category": "capitals", "prompt": "What is the capital of Spain? Answer with the city name only.", "answer": "Madrid", "scorer": "contains"}
+{"id": "capitals-09", "category": "capitals", "prompt": "What is the capital of Germany? Answer with the city name only.", "answer": "Berlin", "scorer": "contains"}
+{"id": "capitals-10", "category": "capitals", "prompt": "What is the capital of Brazil? Answer with the city name only.", "answer": "Brasilia", "scorer": "contains"}
+{"id": "facts-01", "category": "facts", "prompt": "What is the chemical symbol for gold?", "answer": "Au", "scorer": "contains"}
+{"id": "facts-02", "category": "facts", "prompt": "How many days are in a leap year?", "answer": "366", "scorer": "contains"}
+{"id": "facts-03", "category": "facts", "prompt": "What planet is known as the Red Planet?", "answer": "Mars", "scorer": "contains"}
+{"id": "facts-04", "category": "facts", "prompt": "How many sides does a hexagon have?", "answer": "6", "scorer": "contains"}
+{"id": "facts-05", "category": "facts", "prompt": "What is the boiling point of water at sea level in degrees Celsius?", "answer": "100", "scorer": "contains"}
+{"id": "extraction-01", "category": "extraction", "prompt": "Given this JSON: {\"name\": \"Ada\", \"age\": 36, \"city\": \"London\"}. What is the value of \"city\"? Reply with the value only.", "answer": "London", "scorer": "contains"}
+{"id": "extraction-02", "category": "extraction", "prompt": "Given this JSON: {\"id\": 7, \"status\": \"active\", \"owner\": \"ops\"}. What is the value of \"owner\"? Reply with the value only.", "answer": "ops", "scorer": "contains"}
+{"id": "extraction-03", "category": "extraction", "prompt": "Given this JSON: {\"product\": \"lamp\", \"price\": 19.99, \"stock\": 4}. What is the value of \"stock\"? Reply with the value only.", "answer": "4", "scorer": "contains"}
+{"id": "extraction-04", "category": "extraction", "prompt": "Given this JSON: {\"user\": \"kim\", \"role\": \"admin\", \"team\": \"infra\"}. What is the value of \"role\"? Reply with the value only.", "answer": "admin", "scorer": "contains"}
+{"id": "extraction-05", "category": "extraction", "prompt": "Given this JSON: {\"host\": \"web-1\", \"port\": 8080, \"tls\": false}. What is the value of \"port\"? Reply with the value only.", "answer": "8080", "scorer": "contains"}
+{"id": "string-01", "category": "string", "prompt": "Write the word \"planet\" backwards. Reply with the reversed word only.", "answer": "tenalp", "scorer": "exact"}
+{"id": "string-02", "category": "string", "prompt": "Write the word \"docker\" backwards. Reply with the reversed word only.", "answer": "rekcod", "scorer": "exact"}
+{"id": "string-03", "category": "string", "prompt": "Write the word \"kernel\" backwards. Reply with the reversed word only.", "answer": "lenrek", "scorer": "exact"}
+{"id": "string-04", "category": "string", "prompt": "How many times does the letter \"a\" appear in \"banana\"? Reply with a number.", "answer": "3", "scorer": "numeric"}
+{"id": "string-05", "category": "string", "prompt": "How many times does the letter \"s\" appear in \"mississippi\"? Reply with a number.", "answer": "4", "scorer": "numeric"}

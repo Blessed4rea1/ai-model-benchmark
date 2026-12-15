@@ -1,0 +1,107 @@
+[
+  {
+    "model": "logreg",
+    "format": "sklearn",
+    "accuracy": 0.9688888888888889,
+    "agreement": 1.0,
+    "size_kb": 7.7138671875,
+    "p50_ms": 0.21760549998361967,
+    "p95_ms": 0.30276920001597313,
+    "throughput_sps": 4545.883270464476
+  },
+  {
+    "model": "logreg",
+    "format": "onnx-fp32",
+    "accuracy": 0.9688888888888889,
+    "agreement": 1.0,
+    "size_kb": 4.3125,
+    "p50_ms": 0.008072999975183848,
+    "p95_ms": 0.014838950028206444,
+    "throughput_sps": 105733.78454950519
+  },
+  {
+    "model": "logreg",
+    "format": "onnx-int8",
+    "error": "n/a: graph uses only ai.onnx.ml operators (no MatMul/Gemm weights to quantise)"
+  },
+  {
+    "model": "mlp",
+    "format": "sklearn",
+    "accuracy": 0.9644444444444444,
+    "agreement": 1.0,
+    "size_kb": 216.755859375,
+    "p50_ms": 0.19898850001709434,
+    "p95_ms": 0.24682965004387816,
+    "throughput_sps": 4756.45005743386
+  },
+  {
+    "model": "mlp",
+    "format": "onnx-fp32",
+    "accuracy": 0.9644444444444444,
+    "agreement": 1.0,
+    "size_kb": 27.6103515625,
+    "p50_ms": 0.009263999999120642,
+    "p95_ms": 0.01142305000030319,
+    "throughput_sps": 101922.61729895338
+  },
+  {
+    "model": "mlp",
+    "format": "onnx-int8",
+    "accuracy": 0.9644444444444444,
+    "agreement": 0.9955555555555555,
+    "size_kb": 11.0126953125,
+    "p50_ms": 0.0106905000052393,
+    "p95_ms": 0.017000600010419475,
+    "throughput_sps": 85791.47351829488
+  },
+  {
+    "model": "random_forest",
+    "format": "sklearn",
+    "accuracy": 0.9866666666666667,
+    "agreement": 1.0,
+    "size_kb": 9291.552734375,
+    "p50_ms": 7.061610000022256,
+    "p95_ms": 11.332591199999335,
+    "throughput_sps": 127.26255345299815
+  },
+  {
+    "model": "random_forest",
+    "format": "onnx-fp32",
+    "accuracy": 0.9866666666666667,
+    "agreement": 1.0,
+    "size_kb": 5932.2919921875,
+    "p50_ms": 0.033207000001311826,
+    "p95_ms": 0.05317380001201836,
+    "throughput_sps": 28169.123852464123
+  },
+  {
+    "model": "random_forest",
+    "format": "onnx-int8",
+    "error": "n/a: graph uses only ai.onnx.ml operators (no MatMul/Gemm weights to quantise)"
+  },
+  {
+    "model": "grad_boost",
+    "format": "sklearn",
+    "accuracy": 0.9644444444444444,
+    "agreement": 1.0,
+    "size_kb": 1269.0439453125,
+    "p50_ms": 0.761413500015351,
+    "p95_ms": 1.3905765999737696,
+    "throughput_sps": 1148.633489403757
+  },
+  {
+    "model": "grad_boost",
+    "format": "onnx-fp32",
+    "accuracy": 0.9644444444444444,
+    "agreement": 1.0,
+    "size_kb": 548.0859375,
+    "p50_ms": 0.045415500011358745,
+    "p95_ms": 0.09328080002433124,
+    "throughput_sps": 20118.895294715283
+  },
+  {
+    "model": "grad_boost",
+    "format": "onnx-int8",
+    "error": "n/a: graph uses only ai.onnx.ml operators (no MatMul/Gemm weights to quantise)"
+  }
+]

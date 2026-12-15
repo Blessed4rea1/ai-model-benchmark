@@ -1,7 +1,20 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
+    name: lint + tests (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -11,9 +24,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e .[dev]
-      - run: pytest -q
+          cache: pip
+      - run: pip install -e .[dev,onnx]
+      - run: ruff check modelbench tests
+      - run: pytest -q -p no:warnings --cov --cov-report=term-missing
+
   benchmark-gate:
+    name: benchmark + statistical regression gate
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -21,11 +38,79 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
       - run: pip install -e .
       - run: python -m modelbench run --out results/ci.json --report results/CI_REPORT.md
-      - name: Block merge on accuracy regression vs committed baseline
+      - name: Block merge only on statistically significant accuracy regressions
         run: python -m modelbench gate --current results/ci.json --baseline results/baseline.json --max-latency-ratio 10
+      - run: python -m modelbench stats --run results/ci.json --datasets synthetic_hard >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: benchmark-report
           path: results/
+
+  onnx:
+    name: ONNX Runtime + int8 quantisation
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .[onnx]
+      - run: python -m modelbench onnx --dataset digits --out onnx.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Exported models must agree with scikit-learn
+        run: |
+          python - <<'PY'
+          import json
+          rows = json.load(open("onnx.json"))
+          fp32 = [r for r in rows if r["format"] == "onnx-fp32"]
+          assert fp32 and all(r["agreement"] == 1.0 for r in fp32), fp32
+          print("ONNX fp32 parity: ok for", [r["model"] for r in fp32])
+          PY
+
+  llm:
+    name: LLM evaluation (real models via Ollama)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODELS: "qwen2.5:0.5b smollm2:360m"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - name: Install Ollama and pull small open models
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > ollama.log 2>&1 &)
+          for i in $(seq 1 30); do curl -fsS localhost:11434/api/version && break; sleep 1; done
+          for m in $MODELS; do ollama pull "$m"; done
+      - name: Evaluate (accuracy with 95% CI, TTFT, decode tokens/s, McNemar)
+        run: |
+          python -m modelbench llm --base-url http://localhost:11434/v1 --models $MODELS \
+            --out results/llm.json --report results/LLM_REPORT.md
+          cat results/LLM_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Sanity checks
+        run: |
+          python - <<'PY'
+          import json
+          r = json.load(open("results/llm.json"))
+          for m in r["models"]:
+              assert m["n"] == 40 and m["ttft_p50_ms"] > 0, m
+              assert any(o.strip() for o in r["outputs"][m["model"]]), "empty outputs"
+          print({m["model"]: round(m["accuracy"], 3) for m in r["models"]})
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: llm-report
+          path: |
+            results/llm.json
+            results/LLM_REPORT.md
+            ollama.log

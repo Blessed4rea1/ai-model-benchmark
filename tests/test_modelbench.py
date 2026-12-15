@@ -56,6 +56,7 @@ def test_regression_gate():
     assert runner.regression_gate(base, base) == []
     worse = copy.deepcopy(base)
     worse["records"][0]["metrics"]["accuracy"] -= 0.10
+    worse["records"][0]["metrics"]["acc_ci_high"] = worse["records"][0]["metrics"]["accuracy"] + 0.01
     assert len(runner.regression_gate(worse, base)) == 1
 
 

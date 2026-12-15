@@ -3,6 +3,9 @@
     python -m modelbench run  --out results/run.json --report results/REPORT.md
     python -m modelbench run  --datasets iris digits --models logreg mlp
     python -m modelbench gate --current results/run.json --baseline results/baseline.json
+    python -m modelbench stats --run results/run.json            # which accuracy gaps are significant?
+    python -m modelbench onnx --dataset digits                    # sklearn vs ONNX fp32 vs ONNX int8
+    python -m modelbench llm --base-url http://localhost:11434/v1 --models qwen2.5:0.5b smollm2:360m
 """
 from __future__ import annotations
 
@@ -31,7 +34,62 @@ def main(argv=None) -> int:
     g.add_argument("--max-acc-drop", type=float, default=0.02)
     g.add_argument("--max-latency-ratio", type=float, default=1.5,
                    help="raise on shared CI runners whose timings are noisy")
+    st = sub.add_parser("stats")
+    st.add_argument("--run", required=True)
+    st.add_argument("--datasets", nargs="+")
+    o = sub.add_parser("onnx")
+    o.add_argument("--dataset", default="digits")
+    o.add_argument("--models", nargs="+", default=["logreg", "mlp", "random_forest", "grad_boost"])
+    o.add_argument("--out")
+    lm = sub.add_parser("llm")
+    lm.add_argument("--base-url", required=True)
+    lm.add_argument("--models", nargs="+", required=True)
+    lm.add_argument("--api-key")
+    lm.add_argument("--limit", type=int)
+    lm.add_argument("--out", default="results/llm.json")
+    lm.add_argument("--report", default="results/LLM_REPORT.md")
     a = p.parse_args(argv)
+
+    if a.cmd == "stats":
+        run = runner.load(a.run)
+        for ds in a.datasets or sorted({r["dataset"] for r in run["records"]}):
+            print(f"\n## {ds}\n| A vs B | acc diff (95% CI) | p (Holm) | significant |\n|---|---|---|---|")
+            for r in runner.significance(run, ds):
+                print(f"| {r['a']} vs {r['b']} | {r['acc_diff']:+.3f} ({r['diff_ci'][0]:+.3f}, {r['diff_ci'][1]:+.3f})"
+                      f" | {r['p_holm']:.4f} | {'yes' if r['significant'] else 'no'} |")
+        return 0
+    if a.cmd == "onnx":
+        import warnings
+        warnings.filterwarnings("ignore")
+        from .onnx_backend import compare_formats
+        Xtr, Xte, ytr, yte = runner.load_dataset(a.dataset)
+        zoo = default_zoo()
+        rows = [r for m in a.models for r in compare_formats(zoo[m], Xtr, ytr, Xte, yte)]
+        print("| model | format | accuracy | agreement | size | p50 latency (bs=1) | throughput |\n"
+              "|---|---|---|---|---|---|---|")
+        for r in rows:
+            if "error" in r:
+                print(f"| {r['model']} | {r['format']} | {r['error']} ||||")
+            else:
+                print(f"| {r['model']} | {r['format']} | {r['accuracy']:.4f} | {r['agreement']:.2%} | "
+                      f"{r['size_kb']:,.1f} KB | {r['p50_ms']:.3f} ms | {r['throughput_sps']:,.0f}/s |")
+        if a.out:
+            import json
+            json.dump(rows, open(a.out, "w"), indent=2)
+        return 0
+    if a.cmd == "llm":
+        import json
+
+        from . import llm_eval
+        tasks = llm_eval.load_tasks()[: a.limit] if a.limit else None
+        rep = llm_eval.run(a.base_url, a.models, tasks, a.api_key)
+        for path in (a.out, a.report):
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        json.dump(rep, open(a.out, "w"), indent=2)
+        md = llm_eval.to_markdown(rep)
+        open(a.report, "w").write(md)
+        print(md)
+        return 0
 
     if a.cmd == "run":
         zoo = default_zoo(a.seed)
