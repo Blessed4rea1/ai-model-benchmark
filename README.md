@@ -29,12 +29,12 @@ digits, CPU, 1 thread, batch size 1 ([`results/ONNX.md`](results/ONNX.md)):
 
 | model | format | accuracy | agreement with sklearn | size | p50 latency |
 |---|---|---|---|---|---|
-| Random Forest | sklearn | 0.9867 | 100% | 9.3 MB | 6.93 ms |
-| Random Forest | **ONNX fp32** | 0.9867 | 100% | 5.9 MB | **0.024 ms (≈290×)** |
-| MLP | sklearn | 0.9644 | 100% | 217 KB | 0.34 ms |
+| Random Forest | sklearn | 0.9867 | 100% | 9.3 MB | 7.06 ms |
+| Random Forest | **ONNX fp32** | 0.9867 | 100% | 5.9 MB | **0.033 ms (≈210×)** |
+| MLP | sklearn | 0.9644 | 100% | 217 KB | 0.20 ms |
 | MLP | ONNX fp32 | 0.9644 | 100% | 28 KB | 0.009 ms |
-| MLP | **ONNX int8** | 0.9644 | 99.6% | **11 KB (2.5× smaller)** | 0.010 ms |
-| Gradient Boosting | ONNX fp32 | 0.9644 | 100% | 548 KB | 0.030 ms (19×) |
+| MLP | **ONNX int8** | 0.9644 | 99.6% | **11 KB (2.5× smaller)** | 0.011 ms |
+| Gradient Boosting | ONNX fp32 | 0.9644 | 100% | 548 KB | 0.045 ms (17×) |
 
 - **fp32 export is prediction-identical** across all models, and CI enforces this.
 - **Int8** shrinks the MLP 2.5× without losing accuracy (2 of 450 predictions change). On a model
