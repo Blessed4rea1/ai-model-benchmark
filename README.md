@@ -111,4 +111,4 @@ serve.py         expose any model as a JSON prediction API
 - [ ] GPU runner benchmarks (CUDA / TensorRT execution providers)
 
 ## License
-MIT © Anfal Mohamoud
+MIT © Abdiqafar Mohamoud
