@@ -6,6 +6,7 @@
     python -m modelbench stats --run results/run.json            # which accuracy gaps are significant?
     python -m modelbench onnx --dataset digits                    # sklearn vs ONNX fp32 vs ONNX int8
     python -m modelbench llm --base-url http://localhost:11434/v1 --models qwen2.5:0.5b smollm2:360m
+    python -m modelbench llm --help                               # reasoning models, prices, token budget
 """
 from __future__ import annotations
 
@@ -16,6 +17,24 @@ import sys
 from . import runner
 from .adapters import default_zoo
 from .report import to_markdown
+
+
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
+def _price(text: str) -> tuple[str, tuple[float, float]]:
+    model, _, rest = text.rpartition("=")
+    try:
+        into, out = (float(x) for x in rest.split(","))
+    except ValueError:
+        into = out = -1.0
+    if not model or not (0 <= into < 1000 and 0 <= out < 1000):
+        raise argparse.ArgumentTypeError("give a price as MODEL=IN,OUT, such as gpt-oss-120b=0.15,0.60")
+    return model, (into, out)
 
 
 def main(argv=None) -> int:
@@ -44,7 +63,16 @@ def main(argv=None) -> int:
     lm = sub.add_parser("llm")
     lm.add_argument("--base-url", required=True)
     lm.add_argument("--models", nargs="+", required=True)
-    lm.add_argument("--api-key")
+    lm.add_argument("--api-key", help="better left out, and set as OPENAI_API_KEY")
+    lm.add_argument("--max-tokens", type=_positive, default=64,
+                    help="most output tokens for one answer, thinking included (default: 64)")
+    lm.add_argument("--reasoning-effort", choices=("low", "medium", "high"), help="for reasoning models only")
+    lm.add_argument("--price", action="append", default=[], metavar="MODEL=IN,OUT", type=_price,
+                    help="dollars per million tokens in and out, for the cost per correct answer")
+    lm.add_argument("--token-budget", type=_positive, help="stop before the run could use more tokens than this")
+    lm.add_argument("--compare-with", metavar="REPORT.json", help="add the models of an earlier run to the comparison")
+    lm.add_argument("--allow-remote", action="store_true",
+                    help="allow a server that isn't this computer. It may cost money, and needs --token-budget")
     lm.add_argument("--limit", type=int)
     lm.add_argument("--out", default="results/llm.json")
     lm.add_argument("--report", default="results/LLM_REPORT.md")
@@ -81,8 +109,23 @@ def main(argv=None) -> int:
         import json
 
         from . import llm_eval
+        if not llm_eval.is_local(a.base_url):
+            if not a.allow_remote or not a.token_budget:
+                p.error("this server isn't on this computer and may cost money. Add --allow-remote and --token-budget")
+            if not a.base_url.startswith("https://"):
+                p.error("a remote server needs https")
         tasks = llm_eval.load_tasks()[: a.limit] if a.limit else None
-        rep = llm_eval.run(a.base_url, a.models, tasks, a.api_key)
+        earlier = None
+        if a.compare_with:
+            with open(a.compare_with) as fh:
+                earlier = json.load(fh)
+        try:
+            rep = llm_eval.run(a.base_url, a.models, tasks, a.api_key, max_tokens=a.max_tokens,
+                               reasoning_effort=a.reasoning_effort, prices=dict(a.price),
+                               token_budget=a.token_budget, earlier=earlier)
+        except (llm_eval.TokenBudgetReached, ValueError) as e:
+            print(f"Stopped: {e}", file=sys.stderr)
+            return 1
         for path in (a.out, a.report):
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         json.dump(rep, open(a.out, "w"), indent=2)

@@ -1,0 +1,114 @@
+# Compares gpt-oss-120b in Azure with the small local models. It costs money, so it runs only when you
+# start it by hand on main and then approve it in the environment `azure-model`. CI never uses a cloud model.
+name: Cloud benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_tokens:
+        description: Most output tokens for one answer, thinking included
+        type: number
+        default: 1024
+      token_budget:
+        description: Most tokens for the whole run. It stops before it could pass this
+        type: number
+        default: 60000
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-benchmark
+
+jobs:
+  approval:
+    name: Check that a person must approve
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      # GitHub makes an environment that doesn't exist yet, and that one asks nobody.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/azure-model" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length')
+          [ "$reviewers" -gt 0 ] || { echo "The environment azure-model has no required reviewer." >&2; exit 1; }
+
+  local:
+    name: Small models on this runner
+    needs: approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODELS: "qwen2.5:0.5b smollm2:360m"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > ollama.log 2>&1 &)
+          for _ in $(seq 1 30); do curl -fsS localhost:11434/api/version && break; sleep 1; done
+          for m in $MODELS; do ollama pull "$m"; done
+          # shellcheck disable=SC2086
+          python -m modelbench llm --base-url http://localhost:11434/v1 --models $MODELS \
+            --out local/llm.json --report local/report.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: local
+          path: local/llm.json
+
+  cloud:
+    name: gpt-oss-120b in Azure (costs money)
+    needs: local
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: azure-model
+    permissions:
+      contents: read
+      id-token: write  # to sign in to Azure without a password or key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: local
+          path: local
+      - uses: azure/login@d15488eb7f3005571fa6967c48811bf2fe576819  # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Ask the fixed questions
+        env:
+          RESOURCE: ${{ vars.AZURE_AI_RESOURCE }}
+          MAX_TOKENS: ${{ inputs.max_tokens }}
+          TOKEN_BUDGET: ${{ inputs.token_budget }}
+        run: |
+          [[ "$RESOURCE" =~ ^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$ ]] || { echo "AZURE_AI_RESOURCE is not a resource's name" >&2; exit 1; }
+          OPENAI_API_KEY=$(az account get-access-token --resource https://ai.azure.com --query accessToken --output tsv)
+          echo "::add-mask::$OPENAI_API_KEY"
+          export OPENAI_API_KEY
+          python -m modelbench llm --base-url "https://$RESOURCE.openai.azure.com/openai/v1" --models gpt-oss-120b \
+            --allow-remote --token-budget "$TOKEN_BUDGET" --max-tokens "$MAX_TOKENS" --reasoning-effort low \
+            --price gpt-oss-120b=0.15,0.60 --compare-with local/llm.json \
+            --out results/llm.json --report results/LLM_REPORT.md
+          cat results/LLM_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: cloud-report
+          path: |
+            results/llm.json
+            results/LLM_REPORT.md
