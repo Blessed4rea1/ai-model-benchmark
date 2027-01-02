@@ -112,6 +112,21 @@ def test_hidden_thinking_does_not_inflate_the_speed(server):
     assert loud.decode_s >= loud.total_s - loud.ttft_s  # from the first thought, not the first word
 
 
+@pytest.mark.parametrize(("decode_s", "speed"), [(0.0002, None), (0.35, 20.0)])
+def test_an_answer_in_one_piece_has_no_speed(decode_s, speed):
+    class Client:
+        model = "m"
+
+        def complete(self, prompt):
+            return llm_eval.Completion("42", 0.7, 0.7, 20, decode_s=decode_s, decode_tokens=8 if speed else 20)
+
+    m = llm_eval.evaluate_model(Client(), TASKS).summary()
+    assert m["decode_tok_per_s"] == (pytest.approx(speed) if speed else None)
+    report = llm_eval.to_markdown({"tasks": 1, "endpoint": "x", "comparisons": [],
+                                   "models": [{**m, "max_tokens": 64}]})
+    assert ("has no decode speed" in report) is (speed is None)
+
+
 def test_the_budget_stops_before_sending(server):
     with pytest.raises(llm_eval.TokenBudgetReached, match="Nothing more was sent"):
         llm_eval.run(server, ["thinker"], TASKS, max_tokens=500, token_budget=2000)
