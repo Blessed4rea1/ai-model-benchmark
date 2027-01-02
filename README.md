@@ -63,6 +63,23 @@ CI installs **Ollama** and evaluates two open models on a standard 2-vCPU GitHub
 Qwen is better by +0.23 (CI +0.07 to +0.38, Holm p = 0.012). The gap is significant even on 40 items.
 Both models fail on **reversing and counting characters**. This is the expected tokenizer blind spot: models see sub-word tokens, not letters.
 
+### Reasoning models
+A reasoning model thinks before it answers, and the thinking counts as output. The default limit of 64 tokens
+suits the two small models above, but can leave a reasoning model with no answer at all. So the limit is a
+setting, and the report counts the answers it cut off.
+
+```bash
+python -m modelbench llm --base-url https://RESOURCE.openai.azure.com/openai/v1 --models gpt-oss-120b \
+  --allow-remote --token-budget 60000 --max-tokens 1024 --reasoning-effort low \
+  --price gpt-oss-120b=0.15,0.60 --compare-with results/llm.json
+```
+
+- **Tokens** in, out and spent on thinking are recorded as the server reports them
+- **Cost per correct answer** comes only from the prices you give. Without them, or without the server's own count, it says *n/a*
+- **`--compare-with`** adds the models of an earlier run on the same tasks to the same McNemar and Holm tests
+- **A server that isn't this computer** needs `--allow-remote` and `--token-budget`. The run stops before it could pass the budget
+- **Different limits aren't a like-for-like test.** The report shows each model's limit, and its speed depends on where it runs
+
 ## 4. Classic benchmark suite (5 models × 5 datasets)
 | dimension | metrics |
 |---|---|
@@ -88,10 +105,12 @@ pytest -q
 ## CI
 | job | proves |
 |---|---|
-| `test` | ruff, 34 tests, coverage gate ≥ 85% (~97%), Python 3.10 + 3.12 |
+| `test` | ruff, 56 tests, coverage gate ≥ 85% (~97%), Python 3.10 + 3.12 |
 | `benchmark-gate` | full suite + **statistical** regression gate against the committed baseline |
 | `onnx` | export + ONNX Runtime + int8; fp32 must agree 100% with scikit-learn |
 | `llm` | installs Ollama, evaluates two real open models, publishes the report |
+
+[`cloud-benchmark.yml`](.github/workflows/cloud-benchmark.yml) is separate. It compares those two with gpt-oss-120b in Azure, costs money, and runs only when started by hand on `main` and then approved. **It has never run**: its Azure resource doesn't exist yet.
 
 ## Architecture
 ```
