@@ -117,7 +117,7 @@ pytest -q
 ## CI
 | job | proves |
 |---|---|
-| `test` | ruff, 58 tests, coverage gate ≥ 85% (~97%), Python 3.10 + 3.12 |
+| `test` | ruff, 59 tests, coverage gate ≥ 85% (~97%), Python 3.10 + 3.12 |
 | `benchmark-gate` | full suite + **statistical** regression gate against the committed baseline |
 | `onnx` | export + ONNX Runtime + int8; fp32 must agree 100% with scikit-learn |
 | `llm` | installs Ollama, evaluates two real open models, publishes the report |

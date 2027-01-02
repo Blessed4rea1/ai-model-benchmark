@@ -176,7 +176,8 @@ class OpenAIChat:
                         chunks += 1
         total = time.perf_counter() - t0
         out = usage.get("completion_tokens")
-        hidden = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")
+        # OpenAI's models put it in the details, and gpt-oss-120b in Azure beside them.
+        hidden = (usage.get("completion_tokens_details") or usage).get("reasoning_tokens")
         made = out if out is not None else chunks
         # Thinking that wasn't streamed happened before the first token, so it is no part of the decode speed.
         return Completion("".join(parts), ttft if ttft is not None else total, total, made, out is None,
