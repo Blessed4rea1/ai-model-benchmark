@@ -14,7 +14,7 @@
 
 | model | token limit | tokens in | tokens out (reasoning) | cut off | empty | cost | cost per correct answer |
 |---|---|---|---|---|---|---|---|
-| `gpt-oss-120b` | 1024 | 4,213 | 775 (n/a) | 0 | 0 | 0.00110 | 0.000027 |
+| `gpt-oss-120b` | 1024 | 4,213 | 775 (n/a ³) | 0 | 0 | 0.00110 | 0.000027 |
 | `qwen2.5:0.5b` | 64 | 1,811 | 191 (n/a) | 0 | 0 | n/a | n/a |
 | `smollm2:360m` | 64 | 1,907 | 265 (n/a) | 0 | 0 | n/a | n/a |
 
@@ -30,6 +30,8 @@ Cost is in US dollars, from the prices given for the run. It leaves out the one 
 time, and the time to first token is the time to the whole answer. The tool now prints n/a in this case.
 
 ² A bootstrap can't show doubt when every answer is right. The exact 95% interval for 40 of 40 is 0.91–1.00.
+
+³ The tool missed this count, because Azure puts it in another place for this model. That is fixed for later runs.
 
 **What this doesn't show**
 - The tasks are short and easy for this model. It got all of them right, so they can't tell it apart from another strong model.

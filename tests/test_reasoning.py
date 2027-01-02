@@ -17,7 +17,7 @@ THINKING = 100  # hidden tokens before each answer
 
 class _Thinker(BaseHTTPRequestHandler):
     """'thinker' spends 100 tokens on hidden thinking, 'loud' streams it, 'busy' first says it has too many requests,
-    'quiet' never reports tokens and 'moved' redirects."""
+    'quiet' never reports tokens, 'azure' reports thinking the way gpt-oss-120b does there and 'moved' redirects."""
     seen: list = []
     busy: list = []
 
@@ -46,10 +46,11 @@ class _Thinker(BaseHTTPRequestHandler):
         for delta in deltas:
             self._send({"choices": [{"delta": delta}]})
         self._send({"choices": [{"delta": {}, "finish_reason": "stop" if enough else "length"}]})
+        hidden = {"reasoning_tokens": min(THINKING, limit)}
         if name != "quiet":
             self._send({"choices": [], "usage": {
                 "prompt_tokens": 50, "completion_tokens": THINKING + 5 if enough else limit,
-                "completion_tokens_details": {"reasoning_tokens": min(THINKING, limit)}}})
+                **(hidden if name == "azure" else {"completion_tokens_details": hidden})}})
         self.wfile.write(b"data: [DONE]\n\n")
 
     def _send(self, chunk):
@@ -125,6 +126,11 @@ def test_an_answer_in_one_piece_has_no_speed(decode_s, speed):
     report = llm_eval.to_markdown({"tasks": 1, "endpoint": "x", "comparisons": [],
                                    "models": [{**m, "max_tokens": 64}]})
     assert ("has no decode speed" in report) is (speed is None)
+
+
+def test_thinking_is_counted_where_azure_puts_it(server):
+    m = llm_eval.run(server, ["azure"], TASKS, max_tokens=500)["models"][0]
+    assert m["reasoning_tokens"] == THINKING * len(TASKS)
 
 
 def test_the_budget_stops_before_sending(server):
