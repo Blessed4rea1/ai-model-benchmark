@@ -63,6 +63,18 @@ CI installs **Ollama** and evaluates two open models on a standard 2-vCPU GitHub
 Qwen is better by +0.23 (CI +0.07 to +0.38, Holm p = 0.012). The gap is significant even on 40 items.
 Both models fail on **reversing and counting characters**. This is the expected tokenizer blind spot: models see sub-word tokens, not letters.
 
+### gpt-oss-120b in Azure against the two small models
+One approved run on 2 January 2027, on the same 40 tasks:
+
+| model | accuracy | cost | cost per correct answer |
+|---|---|---|---|
+| `gpt-oss-120b` | **40 of 40** | $0.0011 | $0.00003 |
+| `qwen2.5:0.5b` | 30 of 40 | runs locally | |
+| `smollm2:360m` | 21 of 40 | runs locally | |
+
+It beats both small models (Holm p = 0.004 against Qwen). A perfect score also means these tasks are too easy to
+compare it with other strong models. [Full report and limits](results/CLOUD_LLM_REPORT.md).
+
 ### Reasoning models
 A reasoning model thinks before it answers, and the thinking counts as output. The default limit of 64 tokens
 suits the two small models above, but can leave a reasoning model with no answer at all. So the limit is a
@@ -105,12 +117,12 @@ pytest -q
 ## CI
 | job | proves |
 |---|---|
-| `test` | ruff, 56 tests, coverage gate ≥ 85% (~97%), Python 3.10 + 3.12 |
+| `test` | ruff, 58 tests, coverage gate ≥ 85% (~97%), Python 3.10 + 3.12 |
 | `benchmark-gate` | full suite + **statistical** regression gate against the committed baseline |
 | `onnx` | export + ONNX Runtime + int8; fp32 must agree 100% with scikit-learn |
 | `llm` | installs Ollama, evaluates two real open models, publishes the report |
 
-[`cloud-benchmark.yml`](.github/workflows/cloud-benchmark.yml) is separate. It compares those two with gpt-oss-120b in Azure, costs money, and runs only when started by hand on `main` and then approved. **It has never run**: its Azure resource doesn't exist yet.
+[`cloud-benchmark.yml`](.github/workflows/cloud-benchmark.yml) is separate. It compares those two with gpt-oss-120b in Azure, costs money, and runs only when started by hand on `main` and then approved. It has run once; see [the results](results/CLOUD_LLM_REPORT.md).
 
 ## Architecture
 ```

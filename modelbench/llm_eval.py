@@ -185,6 +185,9 @@ class OpenAIChat:
 
 
 # --------------------------------------------------------------- evaluation
+MIN_STREAMED = 0.01  # the share of a request spent receiving the answer, below which it came in one piece
+
+
 @dataclass
 class ModelResult:
     model: str
@@ -224,7 +227,7 @@ class ModelResult:
                 "by_category": {c: float(np.mean(v)) for c, v in sorted(by_cat.items())},
                 "ttft_p50_ms": q(self.ttft, 50) * 1e3, "ttft_p95_ms": q(self.ttft, 95) * 1e3,
                 "latency_p50_ms": q(self.latency, 50) * 1e3, "latency_p95_ms": q(self.latency, 95) * 1e3,
-                "decode_tok_per_s": q(self.tok_per_s, 50), **self._tokens_and_cost(price)}
+                "decode_tok_per_s": q(self.tok_per_s, 50) if self.tok_per_s else None, **self._tokens_and_cost(price)}
 
 
 def evaluate_model(client: OpenAIChat, tasks: list[dict], warmup: int = 1) -> ModelResult:
@@ -237,7 +240,8 @@ def evaluate_model(client: OpenAIChat, tasks: list[dict], warmup: int = 1) -> Mo
         res.categories.append(t["category"])
         res.ttft.append(c.ttft_s)
         res.latency.append(c.total_s)
-        if c.decode_tokens > 1 and c.decode_s > 0:
+        # A server can hold an answer back and send it in one piece. Then there is no stream to time.
+        if c.decode_tokens > 1 and c.decode_s > MIN_STREAMED * c.total_s:
             res.tok_per_s.append((c.decode_tokens - 1) / c.decode_s)
         res.outputs.append(c.text)
         res.input_tokens.append(c.input_tokens)
@@ -281,18 +285,19 @@ def run(base_url: str, models: list[str], tasks: list[dict] | None = None, api_k
 
 def to_markdown(rep: dict) -> str:
     cats = sorted({c for m in rep["models"] for c in m["by_category"]})
+
+    def shown(value, form):
+        return "n/a" if value is None else format(value, form)
+
     lines = [f"## LLM evaluation: {rep['tasks']} tasks via `{rep['endpoint']}`", "",
              "| model | accuracy (95% CI) | TTFT p50 | latency p50 / p95 | decode tok/s |", "|---|---|---|---|---|"]
     for m in rep["models"]:
         lines.append(f"| `{m['model']}` | {m['accuracy']:.2f} ({m['ci'][0]:.2f}–{m['ci'][1]:.2f}) | "
                      f"{m['ttft_p50_ms']:.0f} ms | {m['latency_p50_ms']:.0f} / {m['latency_p95_ms']:.0f} ms | "
-                     f"{m['decode_tok_per_s']:.1f} |")
+                     f"{shown(m['decode_tok_per_s'], '.1f')} |")
     lines += ["", "| model | " + " | ".join(cats) + " |", "|---" * (len(cats) + 1) + "|"]
     for m in rep["models"]:
         lines.append(f"| `{m['model']}` | " + " | ".join(f"{m['by_category'].get(c, 0):.2f}" for c in cats) + " |")
-    def shown(value, form):
-        return "n/a" if value is None else format(value, form)
-
     lines += ["", "| model | token limit | tokens in | tokens out (reasoning) | cut off | empty | cost | "
               "cost per correct answer |", "|" + "---|" * 8]
     for m in rep["models"]:
@@ -306,6 +311,9 @@ def to_markdown(rep: dict) -> str:
         if m["cut_off"]:
             lines.append(f"\n**`{m['model']}` reached its limit of {m['max_tokens']} tokens in {m['cut_off']} of "
                          f"{m['n']} answers.** Its accuracy could be higher with a larger limit.")
+        if m["decode_tok_per_s"] is None:
+            lines.append(f"\n`{m['model']}` has no decode speed: its answers came in one piece, or were too short. "
+                         "Its time to first token is then the time to the whole answer.")
     if rep["comparisons"]:
         lines += ["", "| comparison | accuracy diff (95% CI) | McNemar p (Holm) | significant |", "|---|---|---|---|"]
         for c in rep["comparisons"]:
